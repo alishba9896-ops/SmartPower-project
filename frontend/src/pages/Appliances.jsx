@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.js";
-import { Card, CategoryBadge, ErrorBox, Loading, LoadDummy, Notice, PageHeader, fmt, useFetch } from "../ui.jsx";
+import { Card, CategoryBadge, ErrorBox, Loading, Notice, PageHeader, fmt, useFetch } from "../ui.jsx";
 
 const blank = { name: "", wattage: "", quantity: "1", hours: "", importance: "Important" };
 
@@ -44,7 +44,7 @@ export default function Appliances() {
         </form>
       </Card>
       {loading ? <Loading /> : error ? <ErrorBox message={error} /> : data.appliances.length === 0 ? (
-        <Card className="empty"><h3>No appliances yet</h3><p>Add one above, or load the dummy dataset (13 sample appliances).</p><LoadDummy onDone={reload} /></Card>
+        <Card className="empty"><h3>No appliances yet</h3><p>Add your first appliance using the form above.</p></Card>
       ) : (
         <Card title={`Registered appliances (${data.appliances.length})`}>
           <div className="scroll"><table>

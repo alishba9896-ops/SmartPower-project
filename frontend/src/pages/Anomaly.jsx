@@ -1,20 +1,20 @@
 import { useState } from "react";
 import { Bar, BarChart, Cell, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { api } from "../api.js";
-import { Card, CategoryBadge, ErrorBox, Loading, Notice, PageHeader, Stat, SyntheticNotice, fmt, useFetch } from "../ui.jsx";
+import { Card, CategoryBadge, ErrorBox, Loading, Notice, PageHeader, Stat, fmt, useFetch } from "../ui.jsx";
 import { NeedData } from "./Prediction.jsx";
 
 const colors = { High: "#e5484d", Normal: "#2fa36b", Low: "#3b82f6" };
 
 export default function Anomaly() {
-  const { data, error, loading, reload } = useFetch("/anomaly");
+  const { data, error, loading } = useFetch("/anomaly");
   const [value, setValue] = useState("");
   const [check, setCheck] = useState(null);
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   const head = <PageHeader title="Unusual Consumption Detection" subtitle="Decision Tree classifies each day as Low, Normal or High" />;
   if (data.status === "single_class") return <>{head}<Notice tone="warn">Usage has been so steady that only one category ({data.only_class}) exists. A decision tree cannot learn to separate categories yet. Record more varied data.</Notice></>;
-  if (data.status !== "ok") return <>{head}<NeedData result={{ ...data, needed: data.needed }} reload={reload} /></>;
+  if (data.status !== "ok") return <>{head}<NeedData result={data} /></>;
 
   const t = data.thresholds;
   const runCheck = async (e) => {
@@ -24,7 +24,6 @@ export default function Anomaly() {
   return (
     <>
       {head}
-      {data.synthetic && <SyntheticNotice />}
       <div className="grid g4" style={{ marginBottom: 20 }}>
         <Stat label="Accuracy (unseen days)" value={`${(data.accuracy * 100).toFixed(1)}%`} hint={`${data.test_days} test days`} />
         <Stat label="Low below" value={`${fmt(t.low)} kWh`} tone="blue" />

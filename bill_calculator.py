@@ -52,7 +52,7 @@ def show_estimate():
     print(f"    Weekly : {dm.format_money(daily * DAYS_PER_WEEK, settings)}")
     print(f"    Monthly: {dm.format_money(daily * DAYS_PER_MONTH, settings)}  ({DAYS_PER_MONTH}-day month)")
 
-    # Compare with real meter readings when they exist (synthetic demo data is ignored here).
+    # Compare with meter readings when they exist (example data is ignored here).
     readings = dm.load_readings()
     real = readings[readings["source"] != "synthetic"] if not readings.empty else readings
     if len(real) >= 7:

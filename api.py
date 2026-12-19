@@ -115,16 +115,16 @@ def readings_import():
     return sv.import_readings(body())
 
 
-@app.route("/api/sample", methods=["POST"])
+@app.route("/api/export")
 @endpoint
-def sample_load():
-    return sv.load_sample(body())
+def export_route():
+    return sv.export_all()
 
 
-@app.route("/api/sample", methods=["DELETE"])
+@app.route("/api/data", methods=["DELETE"])
 @endpoint
-def sample_remove():
-    return sv.remove_synthetic()
+def erase_route():
+    return sv.erase_all()
 
 
 # ---- AI features ----
@@ -132,6 +132,12 @@ def sample_remove():
 @endpoint
 def prediction_route():
     return sv.prediction_result()
+
+
+@app.route("/api/models")
+@endpoint
+def models_route():
+    return sv.model_lab_result()
 
 
 @app.route("/api/anomaly")

@@ -1,25 +1,24 @@
 import { CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Badge, Card, ErrorBox, Loading, LoadDummy, Notice, PageHeader, Stat, SyntheticNotice, fmt, money, useFetch } from "../ui.jsx";
+import { Badge, Card, ErrorBox, Loading, Notice, PageHeader, Stat, fmt, money, useFetch } from "../ui.jsx";
 
-export function NeedData({ result, reload }) {
+export function NeedData({ result }) {
   if (result.status === "no_data") {
-    return <Card className="empty"><h3>No readings yet</h3><p>Add daily readings or load the dummy dataset to train the model.</p><LoadDummy onDone={reload} /></Card>;
+    return <Card className="empty"><h3>No readings yet</h3><p>Record daily meter readings (or import a CSV) so the model has history to learn from.</p></Card>;
   }
   return (
     <Notice tone="warn">
       Not enough history yet: {result.usable} usable day(s), at least {result.needed} needed ({result.readings} readings stored).
-      Add about 3 weeks of consecutive daily readings, or load the dummy dataset.
-      <div style={{ marginTop: 10 }}><LoadDummy onDone={reload} label="Load dummy dataset" /></div>
+      Add about 3 weeks of consecutive daily readings.
     </Notice>
   );
 }
 
 export default function Prediction() {
-  const { data, error, loading, reload } = useFetch("/prediction");
+  const { data, error, loading } = useFetch("/prediction");
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   const head = <PageHeader title="AI Demand Prediction" subtitle="Linear Regression forecast for the next 7 days" />;
-  if (data.status !== "ok") return <>{head}<NeedData result={data} reload={reload} /></>;
+  if (data.status !== "ok") return <>{head}<NeedData result={data} /></>;
 
   const chart = [
     ...data.history.map((h) => ({ date: h.date, actual: h.kwh })),
@@ -29,7 +28,6 @@ export default function Prediction() {
   return (
     <>
       {head}
-      {data.synthetic && <SyntheticNotice />}
       <div className="grid g4" style={{ marginBottom: 20 }}>
         <Stat label="MAE (test)" value={`${fmt(data.metrics.mae)} kWh`} hint="average mistake" />
         <Stat label="RMSE (test)" value={`${fmt(data.metrics.rmse)} kWh`} hint="big mistakes count more" tone="blue" />

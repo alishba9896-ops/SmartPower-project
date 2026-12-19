@@ -13,6 +13,7 @@ from ui import say as print
 
 DAYS_PER_WEEK = 7
 DAYS_PER_MONTH = 30  # simple 30-day month used for estimates
+CO2_KG_PER_KWH = 0.45  # approximate grid emission factor (kg CO2 per kWh); an estimate, not a measurement
 
 
 def appliance_energy_kwh(wattage, quantity, hours):

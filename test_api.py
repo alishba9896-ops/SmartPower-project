@@ -9,6 +9,13 @@ os.environ["SMARTPOWER_CHARTS_DIR"] = os.path.join(TEMP, "charts")
 
 import api  # noqa: E402
 import data_manager as dm  # noqa: E402
+import sample_data  # noqa: E402
+
+
+def seed(client=None):
+    """Fill storage with a 120-day household history (used only by the tests)."""
+    dm.save_appliances(sample_data.example_appliances())
+    dm.save_readings(sample_data.example_readings(120))
 
 
 class ApiTests(unittest.TestCase):
@@ -43,15 +50,12 @@ class ApiTests(unittest.TestCase):
         self.assertEqual((result["imported"], result["skipped_invalid"]), (2, 2))
         self.assertEqual(self.client.get("/api/readings").get_json()["count"], 3)
 
-    def test_dummy_dataset_drives_every_feature(self):
-        sample = self.client.post("/api/sample", json={}).get_json()
-        self.assertGreater(sample["readings_added"], 100)
-        self.assertEqual(sample["appliances_added"], 13)
-        self.assertTrue(self.client.get("/api/readings").get_json()["synthetic_count"] > 100)
+    def test_history_drives_every_feature(self):
+        seed()
+        self.assertGreater(self.client.get("/api/readings").get_json()["count"], 100)
         pred = self.client.get("/api/prediction").get_json()
         self.assertEqual(pred["status"], "ok")
         self.assertEqual(len(pred["forecast"]), 7)
-        self.assertTrue(pred["synthetic"])
         anomaly = self.client.get("/api/anomaly").get_json()
         self.assertEqual(anomaly["status"], "ok")
         self.assertEqual(len(anomaly["matrix"]), 3)
@@ -66,13 +70,37 @@ class ApiTests(unittest.TestCase):
         report = self.client.get("/api/reports").get_json()
         self.assertTrue(report["has_readings"])
         self.assertEqual(len(report["top_appliances"]), 5)
+        self.assertGreater(report["co2"]["last30_kg"], 0)
         self.assertEqual(self.client.get("/api/dashboard").status_code, 200)
-        removed = self.client.delete("/api/sample").get_json()["removed"]
-        self.assertGreater(removed, 100)
-        self.assertEqual(self.client.get("/api/prediction").get_json()["status"], "no_data")
+
+    def test_model_lab_compares_permitted_algorithms(self):
+        self.assertEqual(self.client.get("/api/models").get_json()["status"], "no_data")
+        seed()
+        lab = self.client.get("/api/models").get_json()
+        self.assertEqual(lab["status"], "ok")
+        names = [r["model"] for r in lab["forecasting"]["rows"]]
+        for expected in ("Linear Regression", "KNN Regressor (k=5)", "Decision Tree Regressor", "ANN (MLP 16-8)"):
+            self.assertIn(expected, names)
+        self.assertEqual(sum(1 for r in lab["forecasting"]["rows"] if r["best"]), 1)
+        self.assertEqual(len(lab["classification"]["rows"]), 3)
+        self.assertIn("kwh", lab["tree_rules"])
+
+    def test_budget_export_and_erase(self):
+        seed()
+        self.assertEqual(self.client.put("/api/settings", json={"budget_kwh": 650}).status_code, 200)
+        dash = self.client.get("/api/dashboard").get_json()
+        self.assertEqual(dash["budget"]["budget"], 650)
+        self.assertGreater(dash["budget"]["projected"], 0)
+        self.assertEqual(self.client.put("/api/settings", json={"budget_kwh": -3}).status_code, 400)
+        exported = self.client.get("/api/export").get_json()
+        self.assertEqual(len(exported["appliances"]), 13)
+        self.assertGreater(len(exported["readings"]), 100)
+        self.assertEqual(self.client.delete("/api/data").status_code, 200)
+        self.assertEqual(self.client.get("/api/readings").get_json()["count"], 0)
+        self.assertEqual(self.client.get("/api/appliances").get_json()["appliances"], [])
 
     def test_backup_never_exceeds_limits(self):
-        self.client.post("/api/sample", json={})
+        seed()
         for inverter, battery, hours in [(800, 3, 4), (3000, 10, 5), (300, 1, 2), (50, 0.2, 1)]:
             res = self.client.post("/api/backup", json={"inverter_w": inverter, "battery_kwh": battery, "hours": hours}).get_json()
             for plan in res["plans"]:

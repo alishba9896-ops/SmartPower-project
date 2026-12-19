@@ -82,7 +82,7 @@ def save_charts(readings, table):
         ax.plot(ordered["date"], ordered["kwh"].rolling(7, min_periods=1).mean(), linewidth=2, label="7-day average")
         title = "Daily electricity consumption"
         if (ordered["source"] == "synthetic").any():
-            title += " (includes SYNTHETIC demo data)"
+            title += " (includes example data)"
         ax.set(title=title, xlabel="Date", ylabel="kWh")
         ax.legend()
         fig.autofmt_xdate()
@@ -123,7 +123,7 @@ def run_reports():
 
     if readings.empty:
         print("  No daily readings stored yet, so reading-based statistics are unavailable.")
-        if dm.confirm("  Create a clearly labelled SYNTHETIC sample dataset for demonstration?"):
+        if dm.confirm("  Add example readings to explore the reports?"):
             dm.create_sample_dataset()
             readings = dm.load_readings()
 

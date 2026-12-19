@@ -41,28 +41,8 @@ export const Badge = ({ tone = "gray", children }) => <span className={`badge ${
 export const categoryTone = { High: "red", Normal: "green", Low: "blue", Essential: "purple", Important: "amber", Optional: "teal" };
 export const CategoryBadge = ({ value }) => <Badge tone={categoryTone[value] || "gray"}>{value}</Badge>;
 
-export const SyntheticNotice = () => (
-  <Notice tone="warn"><b>Demo data in use.</b> Some readings are DUMMY (synthetic) records for demonstration. They are not real household readings.</Notice>
-);
-
 export function Loading() { return <div className="loading"><span className="spinner" /> Loading…</div>; }
 export const ErrorBox = ({ message }) => <Notice tone="error">{message}</Notice>;
-
-// Shown when a feature has no data yet; offers to load the dummy dataset.
-export function LoadDummy({ onDone, label = "Load dummy dataset" }) {
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const run = async () => {
-    setBusy(true); setError(null);
-    try { await api.post("/sample", {}); onDone(); } catch (e) { setError(e.message); } finally { setBusy(false); }
-  };
-  return (
-    <div>
-      <button className="btn primary" onClick={run} disabled={busy}>{busy ? "Loading…" : label}</button>
-      {error && <ErrorBox message={error} />}
-    </div>
-  );
-}
 
 export const Meter = ({ label, used, total, unit }) => {
   const pct = total > 0 ? Math.min((used / total) * 100, 100) : 0;

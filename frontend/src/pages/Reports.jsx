@@ -1,5 +1,5 @@
 import { Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
-import { Card, ErrorBox, Loading, LoadDummy, PageHeader, Stat, SyntheticNotice, fmt, useFetch } from "../ui.jsx";
+import { Card, ErrorBox, Loading, PageHeader, Stat, fmt, useFetch } from "../ui.jsx";
 
 const pct = (v) => (v === null || v === undefined ? "not enough data" : `${v > 0 ? "+" : ""}${fmt(v, 1)}%`);
 
@@ -13,16 +13,15 @@ function Periods({ rows, title }) {
 }
 
 export default function Reports() {
-  const { data, error, loading, reload } = useFetch("/reports");
+  const { data, error, loading } = useFetch("/reports");
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   const head = <PageHeader title="Reports and Statistics" subtitle="Summaries calculated with Pandas" />;
-  if (!data.has_readings) return <>{head}<Card className="empty"><h3>No readings yet</h3><p>Reports need daily readings.</p><LoadDummy onDone={reload} /></Card></>;
+  if (!data.has_readings) return <>{head}<Card className="empty"><h3>No readings yet</h3><p>Add readings to see your household consumption reports.</p></Card></>;
   const s = data.stats, c = data.comparisons;
   return (
     <>
       {head}
-      {data.synthetic && <SyntheticNotice />}
       <div className="grid g4" style={{ marginBottom: 20 }}>
         <Stat label="Total consumed" value={`${fmt(s.total, 1)} kWh`} hint={`${s.days} readings · ${s.first} → ${s.last}`} />
         <Stat label="Average per day" value={`${fmt(s.average)} kWh`} tone="blue" />
@@ -51,6 +50,7 @@ export default function Reports() {
           <li>Latest month vs previous month: {pct(c.month_change_pct)}</li>
           <li>Weekdays vs weekends: {c.weekday_avg === null ? "not enough data" : `${fmt(c.weekday_avg)} vs ${fmt(c.weekend_avg)} kWh/day`}</li>
           <li>Days above the overall average: {c.days_above_average} of {s.days}</li>
+          <li>Estimated carbon footprint, last 30 readings: {fmt(data.co2.last30_kg, 0)} kg CO₂ (about {data.co2.factor} kg per kWh, an approximation)</li>
         </ul>
       </Card>
       <div className="grid g2"><Periods rows={data.weekly} title="Weekly summary" /><Periods rows={data.monthly} title="Monthly summary" /></div>

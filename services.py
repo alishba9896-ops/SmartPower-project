@@ -6,8 +6,10 @@ calls these functions and the React GUI shows the results. They reuse the same a
 as the console app: prediction.py, anomaly_detection.py, recommendations.py,
 backup_planner.py, reports.py, consumption.py.
 """
+import calendar
 import io
 import math
+import os
 from datetime import date, datetime
 
 import numpy as np
@@ -21,10 +23,10 @@ import backup_planner as bp
 import bill_calculator
 import consumption as cons
 import data_manager as dm
+import models
 import prediction
 import recommendations as rec
 import reports
-import sample_data
 
 
 class ValidationError(Exception):
@@ -156,9 +158,8 @@ def delete_appliance(index):
 # --------------------------------------------------------------------------
 def list_readings():
     df = dm.load_readings()
-    synthetic = int((df["source"] == "synthetic").sum()) if not df.empty else 0
     rows = [] if df.empty else df.assign(date=df["date"].dt.strftime("%Y-%m-%d")).to_dict("records")
-    return {"readings": rows, "count": len(df), "synthetic_count": synthetic}
+    return {"readings": rows, "count": len(df)}
 
 
 def save_reading(payload, overwrite=False):
@@ -217,26 +218,22 @@ def import_readings(payload):
     return {"imported": len(frame), "skipped_invalid": skipped}
 
 
-def load_sample(payload):
-    days = int(_number(payload, "days", "Days", low=14, high=730, integer=True)) if payload.get("days") else 120
-    added_appliances = 0
-    if payload.get("appliances", True) and dm.load_appliances().empty:
-        sample = sample_data.dummy_appliances()
-        dm.save_appliances(sample)
-        added_appliances = len(sample)
-    df = dm.load_readings()
-    synthetic = sample_data.dummy_readings(days)
-    synthetic = synthetic[~synthetic["date"].isin(df["date"])]
-    dm.save_readings(dm._append_rows(df, synthetic))
-    return {"appliances_added": added_appliances, "readings_added": len(synthetic),
-            "note": "These are DUMMY (synthetic) records for demonstration, not real household data."}
+def export_all():
+    """Everything SmartPower stores, as one JSON-friendly dictionary (privacy: data portability)."""
+    readings = dm.load_readings()
+    return {"appliances": dm.load_appliances().to_dict("records"),
+            "readings": [] if readings.empty else
+            readings.assign(date=readings["date"].dt.strftime("%Y-%m-%d"))[["date", "kwh"]].to_dict("records"),
+            "settings": dm.load_settings(), "exported_on": datetime.now().strftime("%Y-%m-%d %H:%M")}
 
 
-def remove_synthetic():
-    df = dm.load_readings()
-    count = int((df["source"] == "synthetic").sum()) if not df.empty else 0
-    dm.save_readings(df[df["source"] != "synthetic"])
-    return {"removed": count}
+def erase_all():
+    """Delete every stored record (privacy: right to erase)."""
+    for path in (dm.appliances_path(), dm.readings_path(), dm.predictions_path(), dm.settings_path()):
+        if os.path.exists(path):
+            os.remove(path)
+    dm.ensure_storage()
+    return {"erased": True}
 
 
 # --------------------------------------------------------------------------
@@ -248,8 +245,14 @@ def get_settings():
 
 def set_settings(payload):
     settings = dm.load_settings()
-    settings["tariff"] = float(_number(payload, "tariff", "Tariff", low=0, high=10000))
-    settings["currency"] = str(payload.get("currency", settings.get("currency", ""))).strip()[:8]
+    if payload.get("tariff") not in (None, ""):
+        settings["tariff"] = float(_number(payload, "tariff", "Tariff", low=0, high=10000))
+    elif "budget_kwh" not in payload:
+        raise ValidationError("Tariff is required and must be a number.")
+    if "currency" in payload:
+        settings["currency"] = str(payload.get("currency", "")).strip()[:8]
+    if payload.get("budget_kwh") not in (None, ""):
+        settings["budget_kwh"] = float(_number(payload, "budget_kwh", "Monthly budget (kWh)", low=0, high=1_000_000))
     dm.save_settings(settings)
     return settings
 
@@ -269,7 +272,7 @@ def bill_result():
     out["rows"] = table[["name", "daily_kwh", "daily_cost", "weekly_cost", "monthly_cost", "share_pct"]].to_dict("records")
     out["totals"] = {"daily": daily, "weekly": daily * 7, "monthly": daily * cons.DAYS_PER_MONTH}
     readings = dm.load_readings()
-    real = readings[readings["source"] != "synthetic"]
+    real = readings
     out["from_readings"] = None
     if len(real) >= 7:
         average = float(real.tail(30)["kwh"].mean())
@@ -293,17 +296,16 @@ def prediction_result():
     level, notes = prediction.assess_reliability(len(readings), len(usable), metrics)
     model = LinearRegression().fit(usable[prediction.FEATURES], usable["kwh"])
     forecast = prediction.forecast_next_days(model, series)
-    has_synthetic = bool((readings["source"] == "synthetic").any())
     dm.save_predictions(pd.DataFrame({
         "generated_on": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "target_date": forecast["date"].dt.strftime("%Y-%m-%d"),
         "predicted_kwh": forecast["predicted_kwh"].round(3),
-        "data_note": "includes SYNTHETIC demo data" if has_synthetic else "real/imported readings"}))
+        "data_note": f"{len(readings)} readings, {len(usable)} usable days"}))
     settings = dm.load_settings()
     total = float(forecast["predicted_kwh"].sum())
     history = readings.tail(30)
     return {
-        "status": "ok", "synthetic": has_synthetic, "metrics": metrics, "reliability": level, "notes": notes,
+        "status": "ok", "metrics": metrics, "reliability": level, "notes": notes,
         "readings": len(readings), "usable": len(usable),
         "forecast": [{"date": d, "day": d.strftime("%A"), "kwh": v}
                      for d, v in zip(forecast["date"], forecast["predicted_kwh"])],
@@ -355,7 +357,7 @@ def anomaly_result():
              "period": r.period, "attention": r.category == "High" or r.rule == "High"}
             for d, r in recent.iterrows()]
     return {
-        "status": "ok", "synthetic": bool((ctx["readings"]["source"] == "synthetic").any()),
+        "status": "ok",
         "thresholds": thresholds, "train_days": len(ctx["train"]), "test_days": len(test),
         "accuracy": float(accuracy_score(test["label"], predicted)),
         "classes": [{"name": c, "precision": float(p), "recall": float(r), "support": int(s)}
@@ -397,7 +399,7 @@ def recommendations_result():
             "total_saving_day": total, "total_saving_month": total * cons.DAYS_PER_MONTH,
             "money_per_month": total * cons.DAYS_PER_MONTH * settings["tariff"] if settings["tariff"] else None,
             "currency": settings["currency"],
-            "synthetic": bool((readings["source"] == "synthetic").any()) if not readings.empty else False}
+            }
 
 
 # --------------------------------------------------------------------------
@@ -478,12 +480,29 @@ def reports_result():
         return [{"period": r["Period"], "total": r["Total kWh"], "average": r["Avg kWh/day"], "days": r["Days"]}
                 for _, r in frame.iterrows()]
 
-    return {"has_readings": True, "synthetic": bool((readings["source"] == "synthetic").any()),
+    return {"has_readings": True,
             "stats": stats, "history": [{"date": d, "kwh": v} for d, v in zip(readings.tail(60)["date"], readings.tail(60)["kwh"])],
             "weekly": periods("W", 8), "monthly": periods("M", 12),
             "comparisons": _comparisons(readings, stats),
             "weekday_average": [{"day": names[i], "kwh": float(v)} for i, v in weekday.items()],
+            "co2": {"last30_kg": float(readings.tail(30)["kwh"].sum() * cons.CO2_KG_PER_KWH),
+                    "factor": cons.CO2_KG_PER_KWH},
             "top_appliances": top}
+
+
+def _budget_status(readings, settings):
+    """Month-to-date use against the household's monthly kWh budget, plus a month-end projection."""
+    budget = settings.get("budget_kwh")
+    if not budget or readings.empty:
+        return None
+    last = readings["date"].max()
+    month = readings[(readings["date"].dt.year == last.year) & (readings["date"].dt.month == last.month)]
+    days_in_month = calendar.monthrange(last.year, last.month)[1]
+    used = float(month["kwh"].sum())
+    average = float(month["kwh"].mean()) if len(month) else 0.0
+    projected = average * days_in_month
+    return {"budget": float(budget), "used": used, "days_recorded": len(month), "days_in_month": days_in_month,
+            "projected": projected, "month": last.strftime("%B %Y"), "over": projected > budget}
 
 
 def dashboard_result():
@@ -495,14 +514,50 @@ def dashboard_result():
            "estimated_monthly": daily * cons.DAYS_PER_MONTH, "reading_count": len(readings),
            "tariff": settings["tariff"], "currency": settings["currency"],
            "monthly_cost": daily * cons.DAYS_PER_MONTH * settings["tariff"] if settings["tariff"] else None,
-           "synthetic": bool((readings["source"] == "synthetic").any()) if not readings.empty else False,
-           "last_reading": None, "avg_7": None, "history": [],
-           "top": appliances["appliances"][:0]}
+           "last_reading": None, "avg_7": None, "history": [], "top": [],
+           "budget": _budget_status(readings, settings), "forecast_total": None, "forecast": [],
+           "attention_count": 0, "co2_month_kg": None}
     if not readings.empty:
         last = readings.iloc[-1]
         out["last_reading"] = {"date": last["date"], "kwh": last["kwh"]}
         out["avg_7"] = float(readings.tail(7)["kwh"].mean())
         out["history"] = [{"date": d, "kwh": v} for d, v in zip(readings.tail(30)["date"], readings.tail(30)["kwh"])]
+        out["co2_month_kg"] = float(readings.tail(30)["kwh"].sum() * cons.CO2_KG_PER_KWH)
+        try:  # AI summaries are optional on the dashboard: never let them break the page
+            forecast = prediction_result()
+            if forecast.get("status") == "ok":
+                out["forecast_total"] = forecast["total"]
+                out["forecast"] = [{"date": f["date"], "kwh": f["kwh"]} for f in forecast["forecast"]]
+            tendency = anomaly_result()
+            if tendency.get("status") == "ok":
+                out["attention_count"] = len(tendency["attention"])
+        except Exception:
+            app_logger_note = "dashboard AI summary skipped"  # noqa: F841
     top = sorted(appliances["appliances"], key=lambda a: a["daily_kwh"], reverse=True)[:5]
     out["top"] = [{"name": a["name"], "daily_kwh": a["daily_kwh"]} for a in top]
+    return out
+
+
+# --------------------------------------------------------------------------
+# Model lab: permitted algorithms compared on identical data
+# --------------------------------------------------------------------------
+def model_lab_result():
+    readings = dm.load_readings()
+    if readings.empty:
+        return {"status": "no_data"}
+    series = prediction.to_calendar_series(readings)
+    usable = prediction.build_feature_table(series).dropna(subset=prediction.FEATURES + ["kwh"])
+    if len(usable) < prediction.MIN_USABLE_ROWS:
+        return {"status": "insufficient", "usable": len(usable), "needed": prediction.MIN_USABLE_ROWS,
+                "readings": len(readings)}
+    out = {"status": "ok", "forecasting": models.compare_forecasters(usable), "features": prediction.FEATURES,
+           "split": "chronological 80% train / 20% test, scalers fitted on training data only"}
+    problem, ctx = _anomaly_context()
+    if ctx:
+        out["classification"] = models.compare_classifiers(ctx["train"], ctx["test"])
+        out["tree_rules"] = models.tree_rules(ctx["tree"])
+        out["thresholds"] = ctx["thresholds"]
+    else:
+        out["classification"] = None
+        out["classification_note"] = "Not enough varied history to compare classifiers yet."
     return out

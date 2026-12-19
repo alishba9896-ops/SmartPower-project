@@ -171,8 +171,7 @@ def run_prediction():
     for note in notes:
         print(f"    - {note}")
 
-    has_synthetic = (readings["source"] == "synthetic").any()
-    note = "includes SYNTHETIC demo data" if has_synthetic else "real/imported readings"
+    note = f"{len(readings)} readings, {len(usable)} usable days"
     dm.save_predictions(pd.DataFrame({
         "generated_on": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "target_date": forecast["date"].dt.strftime("%Y-%m-%d"),

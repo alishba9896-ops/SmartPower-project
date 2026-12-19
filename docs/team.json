@@ -1,0 +1,10 @@
+{
+  "title": "SmartPower: AI-Assisted Household Electricity Management",
+  "members": [
+    {"name": "[Student 1 full name]", "reg": "[Registration no.]", "contribution": "[e.g. backend, ML models, tests]"},
+    {"name": "[Student 2 full name]", "reg": "[Registration no.]", "contribution": "[e.g. React interface, documentation, evaluation]"}
+  ],
+  "github": "https://github.com/[your-username]/SmartPower",
+  "live_url": "",
+  "submission_date": "December 2026"
+}

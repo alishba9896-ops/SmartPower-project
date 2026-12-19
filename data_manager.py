@@ -6,7 +6,7 @@ Shared helpers for SmartPower:
   * safe loading of missing / corrupted files
   * validated console input helpers
   * the "Daily Electricity Record Management" menu
-  * a clearly labelled SYNTHETIC sample-data generator for demonstrations
+  * an example-data generator for exploring the application
 """
 import json
 import math
@@ -269,7 +269,7 @@ def save_predictions(new_rows):
 
 
 def load_settings():
-    defaults = {"tariff": None, "currency": ""}
+    defaults = {"tariff": None, "currency": "", "budget_kwh": None}
     try:
         with open(settings_path(), "r", encoding="utf-8") as handle:
             stored = json.load(handle)
@@ -280,6 +280,9 @@ def load_settings():
     tariff = defaults["tariff"]
     if not isinstance(tariff, (int, float)) or isinstance(tariff, bool) or not math.isfinite(tariff) or tariff <= 0:
         defaults["tariff"] = None
+    budget = defaults["budget_kwh"]
+    if not isinstance(budget, (int, float)) or isinstance(budget, bool) or not math.isfinite(budget) or budget <= 0:
+        defaults["budget_kwh"] = None
     return defaults
 
 
@@ -324,24 +327,23 @@ def create_sample_dataset(days=90):
     synthetic = generate_synthetic_readings(days, base)
     synthetic = synthetic[~synthetic["date"].isin(readings["date"])]
     save_readings(_append_rows(readings, synthetic))
-    print(f"\n  *** {len(synthetic)} SYNTHETIC readings were created for DEMONSTRATION only. ***")
-    print("  They are marked source='synthetic' in daily_readings.csv and are NOT real household data.")
-    print("  Remove them any time from: Daily Electricity Record Management > Remove synthetic data.")
+    print(f"\n  Added {len(synthetic)} example reading(s) for exploring SmartPower.")
+    print("  Example readings are not meter readings; use your own records for household-specific results.")
+    print("  Remove them any time from: Daily Electricity Record Management > Remove example readings.")
 
 
 def synthetic_warning(readings):
     if not readings.empty and (readings["source"] == "synthetic").any():
         count = int((readings["source"] == "synthetic").sum())
-        print(f"\n  [!] NOTICE: {count} of {len(readings)} readings are SYNTHETIC demonstration data, "
-              "not real household readings.")
-        print("      Results based on them are for demonstration/testing only.")
+        print(f"\n  [i] {count} of {len(readings)} readings are example records, not meter readings.")
+        print("      Use your own records for household-specific results.")
 
 
 def offer_sample_data():
     """Used when a feature needs data and none exists. Returns True if sample data was created."""
     print("\n  No daily readings are stored yet.")
     print("  You can add real readings (menu option 3) or import a CSV file.")
-    if confirm("  Create a clearly labelled SYNTHETIC sample dataset (90 days) for demonstration?"):
+    if confirm("  Add 90 days of example readings to explore the analysis features?"):
         create_sample_dataset()
         return True
     return False
@@ -486,11 +488,11 @@ def remove_synthetic():
     readings = load_readings()
     count = int((readings["source"] == "synthetic").sum()) if not readings.empty else 0
     if count == 0:
-        print("  There is no synthetic data stored.")
+        print("  There are no example readings stored.")
         return
-    if confirm(f"  Remove all {count} synthetic readings (real and imported data are kept)?"):
+    if confirm(f"  Remove all {count} example readings (manual and imported records are kept)?"):
         save_readings(readings[readings["source"] != "synthetic"])
-        print("  Synthetic readings removed.")
+        print("  Example readings removed.")
 
 
 def run_record_manager():
@@ -501,8 +503,8 @@ def run_record_manager():
         print("  3. Update a reading")
         print("  4. Delete a reading")
         print("  5. Import readings from a CSV file")
-        print("  6. Generate SYNTHETIC sample dataset (demonstration only)")
-        print("  7. Remove synthetic data")
+        print("  6. Add example readings")
+        print("  7. Remove example readings")
         print("  8. Back to main menu")
         choice = ask("Choose an option (1-8): ")
         if choice == "1":

@@ -207,12 +207,12 @@ class SmartPowerTests(unittest.TestCase):
         text = run_with_input(anomaly_detection.run_anomaly_detection, [])
         self.assertIn("only contains one class", text)
 
-    def test_synthetic_is_labelled(self):
+    def test_example_readings_keep_their_source(self):
         with contextlib.redirect_stdout(io.StringIO()):
             dm.create_sample_dataset()
         readings = dm.load_readings()
         self.assertTrue((readings["source"] == "synthetic").all())
-        self.assertIn("SYNTHETIC", run_with_input(prediction.run_prediction, []))
+        self.assertIn("example records", run_with_input(prediction.run_prediction, []))
 
     def test_import_csv(self):
         path = os.path.join(TEMP, "import.csv")

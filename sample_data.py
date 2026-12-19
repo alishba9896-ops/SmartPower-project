@@ -1,10 +1,10 @@
 """
 sample_data.py
 --------------
-DUMMY (synthetic) dataset for demonstrating SmartPower.
+Example household dataset for exploring SmartPower.
 
-Everything produced here is simulated. It is stored with source = 'synthetic' and is
-never presented as real household data.
+Generated readings are examples, stored with source = 'synthetic' so they remain
+distinguishable from meter records.
 
 Run this file to (re)create the CSV files in sample_data/:
     python sample_data.py
@@ -18,7 +18,7 @@ import pandas as pd
 import data_manager as dm
 
 # name, watts per unit, quantity, hours/day, importance
-DUMMY_APPLIANCES = [
+EXAMPLE_APPLIANCES = [
     ("Refrigerator", 150, 1, 24, "Essential"),
     ("WiFi Router", 12, 1, 24, "Essential"),
     ("LED Lights", 10, 10, 6, "Essential"),
@@ -35,11 +35,11 @@ DUMMY_APPLIANCES = [
 ]
 
 
-def dummy_appliances():
-    return pd.DataFrame(DUMMY_APPLIANCES, columns=dm.APPLIANCE_COLUMNS)
+def example_appliances():
+    return pd.DataFrame(EXAMPLE_APPLIANCES, columns=dm.APPLIANCE_COLUMNS)
 
 
-def dummy_readings(days=120, end=None, seed=7):
+def example_readings(days=120, end=None, seed=7):
     """
     Simulated daily kWh for `days` days ending on `end` (default: yesterday).
     Pattern: base load + gentle seasonal wave + weekend uplift + slow trend + noise
@@ -64,13 +64,13 @@ def dummy_readings(days=120, end=None, seed=7):
 def write_sample_csv_files(folder=None):
     folder = folder or os.path.join(dm.base_dir(), "sample_data")
     os.makedirs(folder, exist_ok=True)
-    dummy_appliances().to_csv(os.path.join(folder, "dummy_appliances.csv"), index=False)
-    readings = dummy_readings(150, end=date(2026, 11, 28))
+    example_appliances().to_csv(os.path.join(folder, "example_appliances.csv"), index=False)
+    readings = example_readings(150)
     out = readings[["date", "kwh"]].copy()
     out["date"] = out["date"].dt.strftime("%Y-%m-%d")
-    out.to_csv(os.path.join(folder, "dummy_daily_readings.csv"), index=False)
+    out.to_csv(os.path.join(folder, "example_daily_readings.csv"), index=False)
     return folder
 
 
 if __name__ == "__main__":
-    print("Dummy dataset written to:", write_sample_csv_files())
+    print("Example dataset written to:", write_sample_csv_files())
