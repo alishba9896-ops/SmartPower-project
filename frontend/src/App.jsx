@@ -84,7 +84,7 @@ export default function App() {
   };
 
   return (
-    <div className={`app ${page === "bill" ? "bill-mode" : ""}`}>
+    <div className={`app dark-mode ${page === "bill" ? "bill-mode" : ""}`}>
       <a className="skip-link" href="#main-content">Skip to content</a>
       <button className={`mobile-scrim ${menuOpen ? "visible" : ""}`} onClick={() => setMenuOpen(false)}
         aria-label="Close navigation" tabIndex={menuOpen ? 0 : -1} />
@@ -123,7 +123,8 @@ export default function App() {
             <span className="topbar-section">SMARTPOWER <span>/</span> {currentPage.label.toUpperCase()}</span>
             <span className="topbar-date"><Icon name="calendar" />{today}</span>
           </div>
-          <div className="topbar-status"><span /> Energy workspace</div>
+          <div className="topbar-status"><span /> Local & secure</div>
+          <div className="topbar-profile" aria-label="SmartPower workspace">SP</div>
         </header>
         <div className="content">
           <Suspense fallback={<div className="loading" role="status">Loading view…</div>}>

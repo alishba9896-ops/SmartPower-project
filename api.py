@@ -206,5 +206,7 @@ def frontend(path):
 
 if __name__ == "__main__":
     dm.ensure_storage()
-    print("SmartPower API running at http://127.0.0.1:5000")
-    app.run(host="127.0.0.1", port=5000, debug=False)
+    host = os.environ.get("HOST", "127.0.0.1")
+    port = int(os.environ.get("PORT", "5000"))
+    print(f"SmartPower API running at http://{host}:{port}")
+    app.run(host=host, port=port, debug=False)

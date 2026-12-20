@@ -105,7 +105,7 @@ npm run dev       # live reload on http://localhost:5173 (run python api.py in a
 
 ## Optional live deployment (bonus)
 
-Render (free tier): create a Web Service from the GitHub repository, build command `pip install -r requirements.txt gunicorn`, start command `gunicorn api:app`. Free instances sleep when idle and their disk is not permanent, so use it for demonstration only.
+Render (free tier): create a Blueprint from the GitHub repository; [`render.yaml`](render.yaml) selects the free web-service plan and health check. Follow [`DEPLOYMENT.md`](DEPLOYMENT.md) for setup and end-to-end testing. Free instances sleep when idle and their disk is temporary, so use only synthetic or other non-sensitive demo data.
 
 ## Notes
 

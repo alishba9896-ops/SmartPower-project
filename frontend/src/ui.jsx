@@ -21,7 +21,11 @@ export const money = (value, currency = "") => (value === null || value === unde
 export function PageHeader({ title, subtitle, children }) {
   return (
     <div className="page-head">
-      <div><h1>{title}</h1>{subtitle && <p className="muted">{subtitle}</p>}</div>
+      <div className="page-heading">
+        <span className="page-kicker">SMARTPOWER WORKSPACE</span>
+        <h1>{title}</h1>
+        {subtitle && <p className="muted">{subtitle}</p>}
+      </div>
       <div className="actions">{children}</div>
     </div>
   );
