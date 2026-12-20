@@ -1,1 +1,14 @@
 name,wattage,quantity,hours,importance
+Refrigerator,150,1,24.0,Essential
+WiFi Router,12,1,24.0,Essential
+LED Lights,10,10,6.0,Essential
+Ceiling Fan,75,4,10.0,Important
+Air Conditioner,1500,1,8.0,Important
+Water Pump,750,1,1.0,Important
+Laptop,65,2,6.0,Important
+Television,100,1,5.0,Optional
+Washing Machine,500,1,1.0,Optional
+Iron,1000,1,0.5,Optional
+Microwave Oven,1200,1,0.5,Optional
+Water Dispenser,100,1,8.0,Optional
+Phone Chargers,10,4,3.0,Optional
