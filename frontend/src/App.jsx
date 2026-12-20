@@ -1,4 +1,6 @@
-import { lazy, Suspense, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
+import AuthPage from "./AuthPage.jsx";
+import { supabase, supabaseConfigured } from "./supabase.js";
 
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
 const Appliances = lazy(() => import("./pages/Appliances.jsx"));
@@ -70,6 +72,67 @@ function Icon({ name }) {
 }
 
 export default function App() {
+  const [session, setSession] = useState(null);
+  const [authLoading, setAuthLoading] = useState(supabaseConfigured);
+  const [authError, setAuthError] = useState(null);
+  const [passwordRecovery, setPasswordRecovery] = useState(false);
+
+  useEffect(() => {
+    if (!supabase) return undefined;
+    let active = true;
+    const { data: { subscription } } = supabase.auth.onAuthStateChange((event, nextSession) => {
+      setSession(nextSession);
+      if (event === "PASSWORD_RECOVERY") setPasswordRecovery(true);
+      setAuthLoading(false);
+    });
+    supabase.auth.getSession().then(({ data, error }) => {
+      if (!active) return;
+      if (error) setAuthError(error.message);
+      setSession(data.session);
+      setAuthLoading(false);
+    }).catch((error) => {
+      if (!active) return;
+      setAuthError(error.message || "Unable to check your sign-in session.");
+      setAuthLoading(false);
+    });
+    return () => {
+      active = false;
+      subscription.unsubscribe();
+    };
+  }, []);
+
+  if (authLoading) {
+    return <main className="auth-loading" role="status">Checking your session…</main>;
+  }
+  if (!session || passwordRecovery) {
+    return (
+      <AuthPage
+        configured={supabaseConfigured}
+        recoveryMode={passwordRecovery}
+        onSignIn={(email, password) => supabase.auth.signInWithPassword({ email, password })}
+        onSignUp={(email, password) => supabase.auth.signUp({
+          email,
+          password,
+          options: { emailRedirectTo: window.location.origin },
+        })}
+        onResetPassword={(email) => supabase.auth.resetPasswordForEmail(email, {
+          redirectTo: window.location.origin,
+        })}
+        onUpdatePassword={async (password) => {
+          const result = await supabase.auth.updateUser({ password });
+          if (!result.error) setPasswordRecovery(false);
+          return result;
+        }}
+      />
+    );
+  }
+  return <Workspace session={session} authError={authError} onSignOut={async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) setAuthError(error.message);
+  }} />;
+}
+
+function Workspace({ session, authError, onSignOut }) {
   const [page, setPage] = useState("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
   const currentPage = PAGES.find((item) => item.id === page);
@@ -123,10 +186,14 @@ export default function App() {
             <span className="topbar-section">SMARTPOWER <span>/</span> {currentPage.label.toUpperCase()}</span>
             <span className="topbar-date"><Icon name="calendar" />{today}</span>
           </div>
-          <div className="topbar-status"><span /> Local & secure</div>
-          <div className="topbar-profile" aria-label="SmartPower workspace">SP</div>
+          <div className="topbar-status"><span /> Signed in</div>
+          <div className="topbar-identity">
+            <span title={session.user.email}>{session.user.email}</span>
+            <button className="btn small" type="button" onClick={onSignOut}>Sign out</button>
+          </div>
         </header>
         <div className="content">
+          {authError && <div className="notice error" role="alert">{authError}</div>}
           <Suspense fallback={<div className="loading" role="status">Loading view…</div>}>
             <Current go={navigate} key={page} />
           </Suspense>

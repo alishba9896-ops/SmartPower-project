@@ -2,29 +2,71 @@
 import os
 import tempfile
 import unittest
+from unittest.mock import patch
 
 TEMP = tempfile.mkdtemp(prefix="smartpower_api_")
 os.environ["SMARTPOWER_DATA_DIR"] = os.path.join(TEMP, "data")
 os.environ["SMARTPOWER_CHARTS_DIR"] = os.path.join(TEMP, "charts")
+
+TEST_USER_ID = "c50a16ca-4484-4c69-a75f-2ac5e2e325d8"
 
 import api  # noqa: E402
 import data_manager as dm  # noqa: E402
 import sample_data  # noqa: E402
 
 
-def seed(client=None):
+def seed(user_id=TEST_USER_ID):
     """Fill storage with a 120-day household history (used only by the tests)."""
-    dm.save_appliances(sample_data.example_appliances())
-    dm.save_readings(sample_data.example_readings(120))
+    token = dm.set_user_scope(user_id)
+    try:
+        dm.save_appliances(sample_data.example_appliances())
+        dm.save_readings(sample_data.example_readings(120))
+    finally:
+        dm.reset_user_scope(token)
 
 
 class ApiTests(unittest.TestCase):
     def setUp(self):
-        for path in (dm.appliances_path(), dm.readings_path(), dm.predictions_path(), dm.settings_path()):
-            if os.path.exists(path):
-                os.remove(path)
-        dm.ensure_storage()
         self.client = api.app.test_client()
+        self.client.environ_base["HTTP_AUTHORIZATION"] = "Bearer test-token"
+        self.auth_mock = patch("api.verify_supabase_access_token", return_value=TEST_USER_ID)
+        self.auth_mock.start()
+        token = dm.set_user_scope(TEST_USER_ID)
+        try:
+            for path in (dm.appliances_path(), dm.readings_path(), dm.predictions_path(), dm.settings_path()):
+                if os.path.exists(path):
+                    os.remove(path)
+            dm.ensure_storage()
+        finally:
+            dm.reset_user_scope(token)
+
+    def tearDown(self):
+        self.auth_mock.stop()
+
+    def test_authentication_and_health_access(self):
+        unauthenticated = api.app.test_client()
+        self.assertEqual(unauthenticated.get("/api/health").status_code, 200)
+        self.assertEqual(unauthenticated.get("/api/appliances").status_code, 401)
+        with patch("api.verify_supabase_access_token", return_value=None):
+            self.assertEqual(self.client.get("/api/appliances").status_code, 401)
+        with patch("api.verify_supabase_access_token", side_effect=api.SupabaseAuthUnavailable("not configured")):
+            self.assertEqual(self.client.get("/api/appliances").status_code, 503)
+
+    def test_accounts_have_isolated_storage(self):
+        user_two = "f9f09c15-6629-436b-a31e-6edbc45f6f7a"
+        with patch("api.verify_supabase_access_token", side_effect=lambda token: {
+            "user-one": TEST_USER_ID,
+            "user-two": user_two,
+        }.get(token)):
+            user_one_client = api.app.test_client()
+            user_two_client = api.app.test_client()
+            appliance = {"name": "Fridge", "wattage": 150, "quantity": 1, "hours": 24, "importance": "Essential"}
+            self.assertEqual(user_one_client.post("/api/appliances", json=appliance,
+                                                  headers={"Authorization": "Bearer user-one"}).status_code, 201)
+            self.assertEqual(user_two_client.get("/api/appliances",
+                                                 headers={"Authorization": "Bearer user-two"}).get_json()["appliances"], [])
+            self.assertEqual(len(user_one_client.get("/api/appliances",
+                                                     headers={"Authorization": "Bearer user-one"}).get_json()["appliances"]), 1)
 
     def test_appliance_crud_and_validation(self):
         good = {"name": "Fridge", "wattage": 150, "quantity": 1, "hours": 24, "importance": "Essential"}
@@ -98,6 +140,29 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(self.client.delete("/api/data").status_code, 200)
         self.assertEqual(self.client.get("/api/readings").get_json()["count"], 0)
         self.assertEqual(self.client.get("/api/appliances").get_json()["appliances"], [])
+
+    def test_demo_data_loads_only_into_an_empty_workspace(self):
+        response = self.client.post("/api/sample-data")
+        self.assertEqual(response.status_code, 201)
+        self.assertEqual(response.get_json()["appliance_count"], 13)
+        self.assertGreater(response.get_json()["reading_count"], 100)
+        token = dm.set_user_scope(TEST_USER_ID)
+        try:
+            self.assertTrue((dm.load_readings()["source"] == "synthetic").all())
+        finally:
+            dm.reset_user_scope(token)
+        self.assertEqual(self.client.post("/api/sample-data").status_code, 409)
+
+    def test_recommendations_adapt_to_household_budget(self):
+        seed()
+        recommendations = self.client.get("/api/recommendations").get_json()["recommendations"]
+        budget_title = "Current usage is projected to exceed your monthly budget"
+        self.assertNotIn(budget_title, [item["title"] for item in recommendations])
+
+        self.assertEqual(self.client.put("/api/settings", json={"budget_kwh": 1}).status_code, 200)
+        recommendations = self.client.get("/api/recommendations").get_json()["recommendations"]
+        budget_recommendation = next(item for item in recommendations if item["title"] == budget_title)
+        self.assertIn("1.00 kWh budget", budget_recommendation["reason"])
 
     def test_backup_never_exceeds_limits(self):
         seed()

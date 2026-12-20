@@ -28,10 +28,14 @@ function WhatIf({ currency, tariff }) {
 }
 
 export default function Recommendations({ go }) {
-  const { data, error, loading } = useFetch("/recommendations");
+  const { data, error, loading, reload } = useFetch("/recommendations");
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
-  const head = <PageHeader title="Energy-Saving Recommendations" subtitle="Personal advice based on your own appliances and readings" />;
+  const head = (
+    <PageHeader title="Energy-Saving Recommendations" subtitle="Rule-based advice adapts to your appliances, readings, and monthly budget.">
+      <button className="btn" type="button" onClick={reload}>Refresh advice</button>
+    </PageHeader>
+  );
   if (data.status === "no_appliances") {
     return <>{head}<Card className="empty"><h3>No appliances yet</h3><p>Advice is built from your appliance list.</p><button className="btn primary" onClick={() => go("appliances")}>Add appliances</button></Card></>;
   }

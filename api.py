@@ -8,22 +8,92 @@ If frontend/dist exists (after `npm run build`), this server also serves the GUI
 so http://127.0.0.1:5000 shows the full application.
 """
 import functools
+import json
 import os
+import re
+import uuid
+from urllib.error import HTTPError, URLError
+from urllib.request import Request as URLRequest, urlopen
 
-from flask import Flask, jsonify, request, send_from_directory
+from dotenv import load_dotenv
+from flask import Flask, g, jsonify, request, send_from_directory
 
 import data_manager as dm
+import sample_data
 import services as sv
+
+load_dotenv(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".env"))
 
 DIST = os.path.join(dm.base_dir(), "frontend", "dist")
 app = Flask(__name__, static_folder=None)
+
+
+class SupabaseAuthUnavailable(Exception):
+    pass
+
+
+def verify_supabase_access_token(token):
+    supabase_url = os.environ.get("SUPABASE_URL", "").rstrip("/")
+    anon_key = os.environ.get("SUPABASE_ANON_KEY", "")
+    if not supabase_url or not anon_key:
+        raise SupabaseAuthUnavailable("Supabase authentication is not configured.")
+
+    auth_request = URLRequest(
+        f"{supabase_url}/auth/v1/user",
+        headers={"apikey": anon_key, "Authorization": f"Bearer {token}", "Accept": "application/json"},
+    )
+    try:
+        with urlopen(auth_request, timeout=5) as response:
+            user = json.loads(response.read().decode("utf-8"))
+    except HTTPError as error:
+        if error.code in (400, 401, 403):
+            return None
+        raise SupabaseAuthUnavailable("Supabase authentication could not be reached.") from error
+    except (URLError, TimeoutError, OSError, json.JSONDecodeError, UnicodeDecodeError) as error:
+        raise SupabaseAuthUnavailable("Supabase authentication could not be reached.") from error
+
+    user_id = user.get("id") if isinstance(user, dict) else None
+    try:
+        return str(uuid.UUID(user_id))
+    except (ValueError, TypeError, AttributeError):
+        return None
+
+
+@app.before_request
+def require_supabase_user():
+    if not request.path.startswith("/api/") or request.path == "/api/health" or request.method == "OPTIONS":
+        return None
+
+    authorization = request.headers.get("Authorization", "")
+    match = re.fullmatch(r"Bearer\s+(\S+)", authorization, flags=re.IGNORECASE)
+    if not match:
+        return jsonify(error="Sign in to access this resource."), 401
+
+    try:
+        user_id = verify_supabase_access_token(match.group(1))
+    except SupabaseAuthUnavailable as error:
+        app.logger.warning("Supabase auth unavailable: %s", error)
+        return jsonify(error=str(error)), 503
+
+    if not user_id:
+        return jsonify(error="Your session is invalid or expired. Sign in again."), 401
+
+    g.smartpower_user_scope = dm.set_user_scope(user_id)
+    return None
+
+
+@app.teardown_request
+def clear_user_scope(_error=None):
+    scope_token = getattr(g, "smartpower_user_scope", None)
+    if scope_token is not None:
+        dm.reset_user_scope(scope_token)
 
 
 @app.after_request
 def add_cors(response):
     # Allows the Vite dev server (another port) to call the API during development.
     response.headers["Access-Control-Allow-Origin"] = "*"
-    response.headers["Access-Control-Allow-Headers"] = "Content-Type"
+    response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization"
     response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS"
     return response
 
@@ -56,6 +126,19 @@ def body():
 @endpoint
 def health():
     return {"status": "ok", "app": "SmartPower"}
+
+
+@app.route("/config.js")
+def frontend_config():
+    config = {
+        "supabaseUrl": os.environ.get("SUPABASE_URL", ""),
+        "supabaseAnonKey": os.environ.get("SUPABASE_ANON_KEY", ""),
+    }
+    return app.response_class(
+        f"window.SMARTPOWER_CONFIG = {json.dumps(config)};",
+        mimetype="application/javascript",
+        headers={"Cache-Control": "no-store"},
+    )
 
 
 @app.route("/api/dashboard")
@@ -125,6 +208,23 @@ def export_route():
 @endpoint
 def erase_route():
     return sv.erase_all()
+
+
+@app.route("/api/sample-data", methods=["POST"])
+@endpoint
+def load_sample_data_route():
+    if not dm.load_appliances().empty or not dm.load_readings().empty:
+        raise sv.ConflictError("Demo data can only be loaded into an empty workspace.")
+
+    appliances = sample_data.example_appliances()
+    readings = sample_data.example_readings(days=120)
+    dm.save_appliances(appliances)
+    dm.save_readings(readings)
+    return {
+        "status": "ok",
+        "appliance_count": len(appliances),
+        "reading_count": len(readings),
+    }, 201
 
 
 # ---- AI features ----

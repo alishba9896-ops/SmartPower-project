@@ -1,4 +1,6 @@
+import { useState } from "react";
 import { Area, AreaChart, Bar, BarChart, CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
+import { api } from "../api.js";
 import { Card, ErrorBox, Loading, Meter, Notice, PageHeader, Stat, fmt, money, useFetch } from "../ui.jsx";
 
 const tooltipStyle = {
@@ -8,16 +10,35 @@ const tooltipStyle = {
 };
 
 export default function Dashboard({ go }) {
-  const { data, error, loading } = useFetch("/dashboard");
+  const { data, error, loading, reload } = useFetch("/dashboard");
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoMessage, setDemoMessage] = useState(null);
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   const empty = data.appliance_count === 0 && data.reading_count === 0;
   const b = data.budget;
+  const loadDemoData = async () => {
+    setDemoLoading(true);
+    setDemoMessage(null);
+    try {
+      const result = await api.post("/sample-data");
+      setDemoMessage({
+        tone: "ok",
+        text: `Loaded ${result.appliance_count} sample appliances and ${result.reading_count} synthetic meter readings.`,
+      });
+      reload();
+    } catch (loadError) {
+      setDemoMessage({ tone: "error", text: loadError.message });
+    } finally {
+      setDemoLoading(false);
+    }
+  };
   return (
     <>
       <PageHeader title="Energy overview" subtitle="A clear view of your household electricity use.">
         <button className="btn primary" onClick={() => go("readings")}>＋ Add meter reading</button>
       </PageHeader>
+      {demoMessage && <Notice tone={demoMessage.tone}>{demoMessage.text}</Notice>}
       {empty && (
         <Card className="empty welcome-card">
           <div className="welcome-icon">✦</div>
@@ -27,7 +48,11 @@ export default function Dashboard({ go }) {
           <div className="welcome-actions">
             <button className="btn primary" onClick={() => go("appliances")}>Add appliances</button>
             <button className="btn" onClick={() => go("readings")}>Add or import readings</button>
+            <button className="btn" type="button" onClick={loadDemoData} disabled={demoLoading}>
+              {demoLoading ? "Loading demo data…" : "Load demo data"}
+            </button>
           </div>
+          <p className="muted">Demo data includes 13 example appliances and about 120 days of synthetic readings. It is added only to an empty workspace.</p>
         </Card>
       )}
       {!empty && (

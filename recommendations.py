@@ -5,6 +5,7 @@ Personalised energy-saving recommendations built from the household's own
 appliance records and daily readings. Every recommendation has a reason and,
 where possible, an estimated kWh saving.
 """
+import calendar
 import re
 
 import pandas as pd
@@ -151,6 +152,47 @@ def trend_recommendations(readings, estimated_daily):
     return recs
 
 
+def budget_recommendations(readings, settings):
+    """Relate the household's latest recorded month to its saved kWh budget."""
+    budget = settings.get("budget_kwh")
+    if not budget or readings.empty:
+        return []
+
+    last = readings["date"].max()
+    month = readings[(readings["date"].dt.year == last.year) & (readings["date"].dt.month == last.month)]
+    if month.empty:
+        return []
+
+    days_in_month = calendar.monthrange(last.year, last.month)[1]
+    used = float(month["kwh"].sum())
+    projected = float(month["kwh"].mean()) * days_in_month
+    if projected <= budget:
+        return []
+
+    remaining_days = max(days_in_month - last.day, 0)
+    if used >= budget:
+        reason = (f"Your readings for {last.strftime('%B')} total {used:.2f} kWh against a "
+                  f"{budget:.2f} kWh budget, and current average use projects to {projected:.2f} kWh.")
+    elif remaining_days:
+        daily_allowance = (budget - used) / remaining_days
+        recent_average = float(month.tail(7)["kwh"].mean())
+        reduction = max(recent_average - daily_allowance, 0.0)
+        reason = (f"Your {len(month)} recorded days average {month['kwh'].mean():.2f} kWh/day, projecting "
+                  f"{projected:.2f} kWh against your {budget:.2f} kWh budget. To stay within budget, keep use "
+                  f"near {daily_allowance:.2f} kWh/day over the {remaining_days} remaining calendar days "
+                  f"(about {reduction:.2f} kWh/day below your recent average).")
+    else:
+        reason = (f"Your latest recorded month totaled {used:.2f} kWh against a {budget:.2f} kWh budget "
+                  f"(projection: {projected:.2f} kWh).")
+
+    return [{
+        "title": "Current usage is projected to exceed your monthly budget",
+        "reason": reason,
+        "saving": None,
+        "extra": True,
+    }]
+
+
 def run_recommendations():
     dm.print_header("ENERGY SAVING RECOMMENDATIONS")
     appliances = dm.load_appliances()
@@ -165,6 +207,7 @@ def run_recommendations():
     with ui.spinner("Analysing your appliances and readings", 1.2):
         recs, savings = appliance_recommendations(table)
         recs += trend_recommendations(readings, estimated_daily)
+        recs += budget_recommendations(readings, dm.load_settings())
     if not recs:
         print("  Your usage already looks efficient compared with the rules used here. "
               "Keep your records up to date for new advice.")

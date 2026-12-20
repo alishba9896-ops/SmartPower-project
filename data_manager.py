@@ -12,6 +12,7 @@ import json
 import math
 import os
 import shutil
+from contextvars import ContextVar, Token
 from datetime import date, datetime, timedelta
 
 import numpy as np
@@ -26,6 +27,15 @@ READING_COLUMNS = ["date", "kwh", "source"]
 PREDICTION_COLUMNS = ["generated_on", "target_date", "predicted_kwh", "data_note"]
 VALID_SOURCES = ["real", "imported", "synthetic"]
 MAX_DAILY_KWH = 1000.0  # sanity limit for one household day
+_USER_SCOPE = ContextVar("smartpower_user_scope", default=None)
+
+
+def set_user_scope(user_id):
+    return _USER_SCOPE.set(user_id)
+
+
+def reset_user_scope(token: Token):
+    _USER_SCOPE.reset(token)
 
 
 # --------------------------------------------------------------------------
@@ -36,10 +46,16 @@ def base_dir():
 
 
 def data_dir():
-    return os.environ.get("SMARTPOWER_DATA_DIR", os.path.join(base_dir(), "data"))
+    root = os.environ.get("SMARTPOWER_DATA_DIR", os.path.join(base_dir(), "data"))
+    user_id = _USER_SCOPE.get()
+    if user_id:
+        return os.path.join(root, "users", user_id)
+    return root
 
 
 def charts_dir():
+    if _USER_SCOPE.get():
+        return os.path.join(data_dir(), "charts")
     return os.environ.get("SMARTPOWER_CHARTS_DIR", os.path.join(base_dir(), "reports", "charts"))
 
 

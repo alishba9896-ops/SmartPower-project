@@ -44,8 +44,8 @@ export default function Settings() {
       <div className="grid g2">
         <Card title="Where your data lives">
           <ul className="clean">
-            <li>Everything is stored as plain CSV/JSON files on the computer running SmartPower (the <code>data</code> folder).</li>
-            <li>No account is needed, nothing is sent to other servers and no third-party AI service is used.</li>
+            <li>Your household data is stored as CSV/JSON files on the SmartPower server, in a workspace isolated to your signed-in account.</li>
+            <li>Supabase handles account authentication. SmartPower's energy analysis runs in this application; it does not send household data to an AI service.</li>
             <li>Only household totals are stored: no names, addresses or meter numbers.</li>
           </ul>
           <button className="btn" onClick={exportAll}>Download all my data (JSON)</button>

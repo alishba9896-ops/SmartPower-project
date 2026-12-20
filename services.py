@@ -394,6 +394,7 @@ def recommendations_result():
     items, savings = rec.appliance_recommendations(table)
     items = items + rec.trend_recommendations(readings, estimated)
     settings = dm.load_settings()
+    items += rec.budget_recommendations(readings, settings)
     total = sum(savings.values())
     return {"status": "ok", "estimated_daily": estimated, "recommendations": items,
             "total_saving_day": total, "total_saving_month": total * cons.DAYS_PER_MONTH,
