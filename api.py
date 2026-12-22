@@ -78,7 +78,7 @@ def require_supabase_user():
     if not user_id:
         return jsonify(error="Your session is invalid or expired. Sign in again."), 401
 
-    g.smartpower_user_scope = dm.set_user_scope(user_id)
+    g.smartpower_user_scope = dm.set_user_scope(user_id, match.group(1))
     return None
 
 

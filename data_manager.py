@@ -19,6 +19,7 @@ import numpy as np
 import pandas as pd
 
 import ui
+import supabase_storage as db
 from ui import say as print
 
 IMPORTANCE_LEVELS = ["Essential", "Important", "Optional"]
@@ -30,12 +31,31 @@ MAX_DAILY_KWH = 1000.0  # sanity limit for one household day
 _USER_SCOPE = ContextVar("smartpower_user_scope", default=None)
 
 
-def set_user_scope(user_id):
-    return _USER_SCOPE.set(user_id)
+def set_user_scope(user_id, access_token=None):
+    return _USER_SCOPE.set((user_id, access_token))
 
 
 def reset_user_scope(token: Token):
     _USER_SCOPE.reset(token)
+
+
+def _scope_values():
+    scope = _USER_SCOPE.get()
+    return scope if scope else (None, None)
+
+
+def _database_scope():
+    user_id, access_token = _scope_values()
+    backend = os.environ.get("SMARTPOWER_STORAGE_BACKEND", "auto").strip().lower()
+    if backend not in ("auto", "supabase", "filesystem"):
+        raise ValueError("SMARTPOWER_STORAGE_BACKEND must be auto, supabase or filesystem.")
+    if backend == "filesystem":
+        return None
+    if access_token:
+        return user_id, access_token
+    if backend == "supabase":
+        raise db.SupabaseStorageError("Supabase storage requires a signed-in user.")
+    return None
 
 
 # --------------------------------------------------------------------------
@@ -47,7 +67,7 @@ def base_dir():
 
 def data_dir():
     root = os.environ.get("SMARTPOWER_DATA_DIR", os.path.join(base_dir(), "data"))
-    user_id = _USER_SCOPE.get()
+    user_id, _ = _scope_values()
     if user_id:
         return os.path.join(root, "users", user_id)
     return root
@@ -77,8 +97,10 @@ def settings_path():
 
 def ensure_storage():
     """Create folders and empty CSV files (with headers) when they do not exist."""
-    os.makedirs(data_dir(), exist_ok=True)
     os.makedirs(charts_dir(), exist_ok=True)
+    if _database_scope():
+        return
+    os.makedirs(data_dir(), exist_ok=True)
     for path, columns in [
         (appliances_path(), APPLIANCE_COLUMNS),
         (readings_path(), READING_COLUMNS),
@@ -214,7 +236,13 @@ def _read_csv(path, required_columns):
 
 
 def load_appliances():
-    raw = _read_csv(appliances_path(), APPLIANCE_COLUMNS)
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        rows = db.load_appliances(user_id, access_token)
+        raw = pd.DataFrame(rows, columns=APPLIANCE_COLUMNS)
+    else:
+        raw = _read_csv(appliances_path(), APPLIANCE_COLUMNS)
     if raw.empty:
         return pd.DataFrame(columns=APPLIANCE_COLUMNS)
     df = raw[APPLIANCE_COLUMNS].copy()
@@ -237,13 +265,25 @@ def load_appliances():
 
 
 def save_appliances(df):
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        rows = df[APPLIANCE_COLUMNS].to_dict("records")
+        db.replace_appliances(user_id, access_token, rows)
+        return
     ensure_storage()
     df[APPLIANCE_COLUMNS].to_csv(appliances_path(), index=False)
 
 
 def load_readings():
     """Load daily readings: columns date (Timestamp), kwh (float), source (real/imported/synthetic)."""
-    raw = _read_csv(readings_path(), ["date", "kwh"])
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        rows = db.load_readings(user_id, access_token)
+        raw = pd.DataFrame(rows, columns=READING_COLUMNS)
+    else:
+        raw = _read_csv(readings_path(), ["date", "kwh"])
     if raw.empty:
         return pd.DataFrame({"date": pd.Series(dtype="datetime64[ns]"),
                              "kwh": pd.Series(dtype=float),
@@ -266,6 +306,14 @@ def load_readings():
 
 
 def save_readings(df):
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        out = df[READING_COLUMNS].copy().sort_values("date")
+        out["date"] = pd.to_datetime(out["date"]).dt.strftime("%Y-%m-%d")
+        out["kwh"] = out["kwh"].astype(float).round(3)
+        db.replace_readings(user_id, access_token, out.to_dict("records"))
+        return
     ensure_storage()
     out = df[READING_COLUMNS].copy().sort_values("date")
     out["date"] = out["date"].dt.strftime("%Y-%m-%d")
@@ -275,6 +323,14 @@ def save_readings(df):
 
 def save_predictions(new_rows):
     """Append prediction history to predictions.csv."""
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        rows = new_rows[PREDICTION_COLUMNS].copy()
+        rows["generated_on"] = pd.to_datetime(rows["generated_on"]).dt.strftime("%Y-%m-%dT%H:%M:%S")
+        rows["target_date"] = pd.to_datetime(rows["target_date"]).dt.strftime("%Y-%m-%d")
+        db.append_predictions(user_id, access_token, rows.to_dict("records"))
+        return
     ensure_storage()
     try:
         old = pd.read_csv(predictions_path())
@@ -286,13 +342,20 @@ def save_predictions(new_rows):
 
 def load_settings():
     defaults = {"tariff": None, "currency": "", "budget_kwh": None}
-    try:
-        with open(settings_path(), "r", encoding="utf-8") as handle:
-            stored = json.load(handle)
-        if isinstance(stored, dict):
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        stored = db.load_settings(user_id, access_token)
+        if stored:
             defaults.update({k: stored[k] for k in defaults if k in stored})
-    except (OSError, ValueError):
-        pass
+    else:
+        try:
+            with open(settings_path(), "r", encoding="utf-8") as handle:
+                stored = json.load(handle)
+            if isinstance(stored, dict):
+                defaults.update({k: stored[k] for k in defaults if k in stored})
+        except (OSError, ValueError):
+            pass
     tariff = defaults["tariff"]
     if not isinstance(tariff, (int, float)) or isinstance(tariff, bool) or not math.isfinite(tariff) or tariff <= 0:
         defaults["tariff"] = None
@@ -303,9 +366,27 @@ def load_settings():
 
 
 def save_settings(settings):
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        db.save_settings(user_id, access_token, settings)
+        return
     ensure_storage()
     with open(settings_path(), "w", encoding="utf-8") as handle:
         json.dump(settings, handle, indent=2)
+
+
+def erase_storage():
+    """Erase the current user's records from the configured storage backend."""
+    scope = _database_scope()
+    if scope:
+        user_id, access_token = scope
+        db.erase_user_data(user_id, access_token)
+        return
+    for path in (appliances_path(), readings_path(), predictions_path(), settings_path()):
+        if os.path.exists(path):
+            os.remove(path)
+    ensure_storage()
 
 
 # --------------------------------------------------------------------------
@@ -323,7 +404,7 @@ def generate_synthetic_readings(days=90, base_kwh=None, seed=42):
     weekday_uplift = np.array([0, 0, 0, 0, 0.05, 0.12, 0.10]) * base  # Mon..Sun
     trend = np.linspace(0, 0.08 * base, days)
     noise = rng.normal(0, 0.06 * base, days)
-    kwh = base + weekday_uplift[dates.dayofweek] + trend + noise
+    kwh = base + weekday_uplift[dates.day_of_week] + trend + noise
     spikes = rng.random(days) < 0.05
     kwh = np.where(spikes, kwh * rng.uniform(1.4, 1.7, days), kwh)
     kwh = np.clip(kwh, 0.5, None)

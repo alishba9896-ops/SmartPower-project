@@ -29,6 +29,8 @@ class ApiTests(unittest.TestCase):
     def setUp(self):
         self.client = api.app.test_client()
         self.client.environ_base["HTTP_AUTHORIZATION"] = "Bearer test-token"
+        self.storage_mode = patch.dict(os.environ, {"SMARTPOWER_STORAGE_BACKEND": "filesystem"})
+        self.storage_mode.start()
         self.auth_mock = patch("api.verify_supabase_access_token", return_value=TEST_USER_ID)
         self.auth_mock.start()
         token = dm.set_user_scope(TEST_USER_ID)
@@ -42,6 +44,7 @@ class ApiTests(unittest.TestCase):
 
     def tearDown(self):
         self.auth_mock.stop()
+        self.storage_mode.stop()
 
     def test_authentication_and_health_access(self):
         unauthenticated = api.app.test_client()
@@ -51,6 +54,34 @@ class ApiTests(unittest.TestCase):
             self.assertEqual(self.client.get("/api/appliances").status_code, 401)
         with patch("api.verify_supabase_access_token", side_effect=api.SupabaseAuthUnavailable("not configured")):
             self.assertEqual(self.client.get("/api/appliances").status_code, 503)
+
+    def test_authenticated_api_uses_supabase_storage_when_configured(self):
+        headers = {"Authorization": "Bearer verified-user-token"}
+        with patch.dict(os.environ, {
+            "SMARTPOWER_STORAGE_BACKEND": "auto",
+            "SUPABASE_URL": "https://example.supabase.co",
+            "SUPABASE_ANON_KEY": "public-anon-key",
+        }):
+            with patch("data_manager.db.load_appliances", return_value=[]) as load_appliances, \
+                    patch("data_manager.db.replace_appliances") as replace_appliances:
+                response = self.client.get("/api/appliances", headers=headers)
+                added = self.client.post(
+                    "/api/appliances",
+                    json={"name": "Fridge", "wattage": 150, "quantity": 1,
+                          "hours": 24, "importance": "Essential"},
+                    headers=headers,
+                )
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(load_appliances.call_count, 2)
+        load_appliances.assert_called_with(TEST_USER_ID, "verified-user-token")
+        self.assertEqual(added.status_code, 201)
+        replace_appliances.assert_called_once_with(TEST_USER_ID, "verified-user-token", [{
+            "name": "Fridge",
+            "wattage": 150.0,
+            "quantity": 1,
+            "hours": 24.0,
+            "importance": "Essential",
+        }])
 
     def test_accounts_have_isolated_storage(self):
         user_two = "f9f09c15-6629-436b-a31e-6edbc45f6f7a"
