@@ -117,6 +117,23 @@ npm run dev       # live reload on http://localhost:5173 (run python api.py in a
 
 Render (free tier): create a Blueprint from the GitHub repository; [`render.yaml`](render.yaml) selects the free web-service plan and health check. Follow [`DEPLOYMENT.md`](DEPLOYMENT.md) for setup and end-to-end testing. Free instances sleep when idle and their disk is temporary, so use only synthetic or other non-sensitive demo data.
 
+### Streamlit Community Cloud (free)
+
+1. Push the repository to GitHub.
+2. Open <https://share.streamlit.io/> and choose **Create app**.
+3. Select the repository and branch, set the main file path to `streamlit_app.py`, and deploy.
+4. Streamlit Cloud automatically installs `requirements.txt`.
+5. Test the app, add demo data, and export any data you need before redeploying.
+
+Run locally with:
+
+```powershell
+python -m pip install -r requirements.txt
+streamlit run streamlit_app.py
+```
+
+The Streamlit interface uses isolated session-scoped CSV storage. Streamlit Community Cloud storage is temporary and may be cleared by restarts or redeployments; use demo or non-sensitive data.
+
 ## Notes
 
 - Bill estimates cover the energy charge only (no taxes or fees).
