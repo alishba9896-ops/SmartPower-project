@@ -9,7 +9,6 @@ backup_planner.py, reports.py, consumption.py.
 import calendar
 import io
 import math
-import os
 from datetime import date, datetime
 
 import numpy as np
@@ -229,10 +228,7 @@ def export_all():
 
 def erase_all():
     """Delete every stored record (privacy: right to erase)."""
-    for path in (dm.appliances_path(), dm.readings_path(), dm.predictions_path(), dm.settings_path()):
-        if os.path.exists(path):
-            os.remove(path)
-    dm.ensure_storage()
+    dm.erase_storage()
     return {"erased": True}
 
 
@@ -460,7 +456,7 @@ def _comparisons(readings, stats):
     months = readings.assign(m=readings["date"].dt.to_period("M")).groupby("m")["kwh"].mean()
     if len(months) >= 2 and months.iloc[-2] > 0:
         out["month_change_pct"] = float((months.iloc[-1] - months.iloc[-2]) / months.iloc[-2] * 100)
-    weekend, weekday = readings[readings["date"].dt.dayofweek >= 5]["kwh"], readings[readings["date"].dt.dayofweek < 5]["kwh"]
+    weekend, weekday = readings[readings["date"].dt.day_of_week >= 5]["kwh"], readings[readings["date"].dt.day_of_week < 5]["kwh"]
     if len(weekend) and len(weekday):
         out.update(weekday_avg=float(weekday.mean()), weekend_avg=float(weekend.mean()))
     return out
@@ -474,7 +470,7 @@ def reports_result():
         return {"has_readings": False, "top_appliances": top}
     stats = reports.summary_statistics(readings)
     names = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    weekday = readings.assign(d=readings["date"].dt.dayofweek).groupby("d")["kwh"].mean()
+    weekday = readings.assign(d=readings["date"].dt.day_of_week).groupby("d")["kwh"].mean()
 
     def periods(freq, keep):
         frame = reports.period_summary(readings, freq).tail(keep)
