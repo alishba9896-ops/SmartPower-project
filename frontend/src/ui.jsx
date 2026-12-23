@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api.js";
 import { useLanguage } from "./i18n.jsx";
 
@@ -43,6 +43,64 @@ export const Stat = ({ label, value, hint, tone }) => (
 
 export const Notice = ({ tone = "info", children }) => <div className={`notice ${tone}`}>{children}</div>;
 export const Badge = ({ tone = "gray", children }) => <span className={`badge ${tone}`}>{children}</span>;
+
+export function ConfirmDialog({ title, message, confirmLabel = "Confirm", cancelLabel = "Cancel", danger = false, onConfirm, onCancel }) {
+  const cancelRef = useRef(null);
+  const confirmRef = useRef(null);
+  const busyRef = useRef(false);
+  const onCancelRef = useRef(onCancel);
+  const [busy, setBusy] = useState(false);
+  onCancelRef.current = onCancel;
+
+  useEffect(() => {
+    const previousFocus = document.activeElement;
+    cancelRef.current?.focus();
+    const handleKeyDown = (event) => {
+      if (event.key === "Escape" && !busyRef.current) {
+        event.preventDefault();
+        onCancelRef.current();
+      }
+      if (event.key === "Tab") {
+        event.preventDefault();
+        (document.activeElement === cancelRef.current ? confirmRef.current : cancelRef.current)?.focus();
+      }
+    };
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      previousFocus?.focus?.();
+    };
+  }, []);
+
+  const confirm = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try {
+      await onConfirm();
+      onCancel();
+    } finally {
+      busyRef.current = false;
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="confirm-backdrop">
+      <section className="confirm-dialog" role="alertdialog" aria-modal="true" aria-labelledby="confirm-title" aria-describedby="confirm-message">
+        <div className={`confirm-icon${danger ? " danger" : ""}`} aria-hidden="true">{danger ? "!" : "?"}</div>
+        <h2 id="confirm-title">{title}</h2>
+        <p id="confirm-message">{message}</p>
+        <div className="confirm-actions">
+          <button ref={cancelRef} className="btn" type="button" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
+          <button ref={confirmRef} className={`btn${danger ? " danger" : " primary"}`} type="button" onClick={confirm} disabled={busy}>
+            {busy ? "Please wait…" : confirmLabel}
+          </button>
+        </div>
+      </section>
+    </div>
+  );
+}
 
 export const categoryTone = { High: "red", Normal: "green", Low: "blue", Essential: "purple", Important: "amber", Optional: "teal" };
 export function CategoryBadge({ value }) {

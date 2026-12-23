@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { api } from "../api.js";
-import { Card, ErrorBox, Loading, Notice, PageHeader, fmt, useFetch } from "../ui.jsx";
+import { Card, ConfirmDialog, ErrorBox, Loading, Notice, PageHeader, fmt, useFetch } from "../ui.jsx";
 import { useLanguage } from "../i18n.jsx";
 
 const today = () => {
@@ -16,6 +16,7 @@ export default function Readings() {
   const [message, setMessage] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [query, setQuery] = useState("");
+  const [confirmAction, setConfirmAction] = useState(null);
 
   const save = async (overwrite = false) => {
     try {
@@ -23,13 +24,20 @@ export default function Readings() {
       setMessage({ tone: "ok", text: t("Saved {{date}}: {{kwh}} kWh.", { date: form.date, kwh: form.kwh }) });
       setForm({ date: form.date, kwh: "" }); reload();
     } catch (err) {
-      if (err.conflict && window.confirm(`${t(err.message)}\n\n${t("Replace the existing record?")}`)) return save(true);
+      if (err.conflict) {
+        setConfirmAction({
+          title: t("Replace existing reading?"),
+          message: `${t(err.message)} ${t("Replacing it will overwrite the saved value for this date.")}`,
+          confirmLabel: t("Replace reading"),
+          onConfirm: () => save(true),
+        });
+        return;
+      }
       setMessage({ tone: "error", text: t(err.message) });
     }
   };
-  const remove = async (day) => {
-    if (!window.confirm(t("Delete the reading for {{date}}?", { date: day }))) return;
-    try { await api.del(`/readings/${day}`); reload(); } catch (err) { setMessage({ tone: "error", text: err.message }); }
+  const remove = async () => {
+    try { await api.del(`/readings/${confirmAction.day}`); reload(); } catch (err) { setMessage({ tone: "error", text: t(err.message) }); }
   };
   const importFile = async (e) => {
     const file = e.target.files[0]; e.target.value = "";
@@ -66,6 +74,14 @@ export default function Readings() {
         {data && data.count > 0 && <button className="btn" onClick={exportCsv}>{t("Export CSV")}</button>}
       </PageHeader>
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
+      {confirmAction && <ConfirmDialog
+        title={confirmAction.title || t("Delete reading?")}
+        message={confirmAction.message || t("The meter reading for {{date}} will be permanently deleted.", { date: confirmAction.day })}
+        confirmLabel={confirmAction.confirmLabel || t("Delete reading")}
+        danger={!confirmAction.onConfirm}
+        onConfirm={confirmAction.onConfirm || remove}
+        onCancel={() => setConfirmAction(null)}
+      />}
       <Card title={t("Add a reading")}>
         <form className="row" onSubmit={(e) => { e.preventDefault(); setMessage(null); save(); }}>
           <label>{t("Date")}<input type="date" max={today()} value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} required /></label>
@@ -86,7 +102,7 @@ export default function Readings() {
             <thead><tr><th>{t("Date")}</th><th className="num">kWh</th><th /></tr></thead>
             <tbody>{shown.map((r) => (
               <tr key={r.date}><td>{r.date}</td><td className="num">{fmt(r.kwh)}</td>
-                <td><button className="btn small danger" onClick={() => remove(r.date)}>{t("Delete")}</button></td></tr>
+                <td><button className="btn small danger" onClick={() => setConfirmAction({ day: r.date })}>{t("Delete")}</button></td></tr>
             ))}</tbody>
           </table></div>
           {filtered.length === 0 && <p className="empty-search">{t("No readings match that date.")}</p>}
