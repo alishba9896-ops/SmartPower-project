@@ -41,7 +41,7 @@ def to_calendar_series(readings):
 def build_feature_table(series):
     table = pd.DataFrame({"kwh": series})
     table["day_number"] = (table.index - series.index[0]).days
-    table["day_of_week"] = table.index.dayofweek
+    table["day_of_week"] = table.index.day_of_week
     table["is_weekend"] = (table["day_of_week"] >= 5).astype(int)
     previous = table["kwh"].shift(1)
     table["lag1"] = previous
@@ -108,8 +108,8 @@ def forecast_next_days(model, series, days=FORECAST_DAYS):
         roll7 = window.mean() if window.count() >= 3 else history.dropna().tail(7).mean()
         features = pd.DataFrame([{
             "day_number": (day - first_day).days,
-            "day_of_week": day.dayofweek,
-            "is_weekend": int(day.dayofweek >= 5),
+            "day_of_week": day.day_of_week,
+            "is_weekend": int(day.day_of_week >= 5),
             "lag1": history.iloc[-1],
             "roll7": roll7,
         }])[FEATURES]

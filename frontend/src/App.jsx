@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import AuthPage from "./AuthPage.jsx";
+import { LanguageProvider, LanguageSwitch, useLanguage } from "./i18n.jsx";
 import { supabase, supabaseConfigured } from "./supabase.js";
 
 const Dashboard = lazy(() => import("./pages/Dashboard.jsx"));
@@ -72,10 +73,19 @@ function Icon({ name }) {
 }
 
 export default function App() {
+  return (
+    <LanguageProvider>
+      <AppContent />
+    </LanguageProvider>
+  );
+}
+
+function AppContent() {
   const [session, setSession] = useState(null);
   const [authLoading, setAuthLoading] = useState(supabaseConfigured);
   const [authError, setAuthError] = useState(null);
   const [passwordRecovery, setPasswordRecovery] = useState(false);
+  const { t } = useLanguage();
 
   useEffect(() => {
     if (!supabase) return undefined;
@@ -102,7 +112,7 @@ export default function App() {
   }, []);
 
   if (authLoading) {
-    return <main className="auth-loading" role="status">Checking your session…</main>;
+    return <main className="auth-loading" role="status">{t("Checking your session…")}</main>;
   }
   if (!session || passwordRecovery) {
     return (
@@ -133,11 +143,12 @@ export default function App() {
 }
 
 function Workspace({ session, authError, onSignOut }) {
+  const { language, t } = useLanguage();
   const [page, setPage] = useState("dashboard");
   const [menuOpen, setMenuOpen] = useState(false);
   const currentPage = PAGES.find((item) => item.id === page);
   const Current = currentPage.view;
-  const today = new Intl.DateTimeFormat(undefined, {
+  const today = new Intl.DateTimeFormat(language === "ur" ? "ur-PK" : undefined, {
     weekday: "long", month: "long", day: "numeric",
   }).format(new Date());
 
@@ -147,10 +158,10 @@ function Workspace({ session, authError, onSignOut }) {
   };
 
   return (
-    <div className={`app dark-mode ${page === "bill" ? "bill-mode" : ""}`}>
-      <a className="skip-link" href="#main-content">Skip to content</a>
+    <div className={`app dark-mode ${page === "bill" ? "bill-mode" : ""}`} dir={language === "ur" ? "rtl" : "ltr"} lang={language}>
+      <a className="skip-link" href="#main-content">{t("Skip to content")}</a>
       <button className={`mobile-scrim ${menuOpen ? "visible" : ""}`} onClick={() => setMenuOpen(false)}
-        aria-label="Close navigation" tabIndex={menuOpen ? 0 : -1} />
+        aria-label={t("Close navigation")} tabIndex={menuOpen ? 0 : -1} />
       <aside className={`side ${menuOpen ? "open" : ""}`}>
         <a className="brand" href="#" onClick={(event) => { event.preventDefault(); navigate("dashboard"); }}>
           <span className="brand-mark">S</span>
@@ -159,11 +170,11 @@ function Workspace({ session, authError, onSignOut }) {
         <div className="nav-groups">
           {GROUPS.map((group) => (
             <section className="nav-group" key={group.label}>
-              <p className="nav-label">{group.label}</p>
+              <p className="nav-label">{t(group.label)}</p>
               {group.pages.map((item) => (
                 <button key={item.id} className={`nav-btn ${page === item.id ? "active" : ""}`}
                   onClick={() => navigate(item.id)} aria-current={page === item.id ? "page" : undefined}>
-                  <Icon name={item.icon} /><span>{item.label}</span>
+                    <Icon name={item.icon} /><span>{t(item.label)}</span>
                   {page === item.id && <i aria-hidden="true" />}
                 </button>
               ))}
@@ -172,35 +183,36 @@ function Workspace({ session, authError, onSignOut }) {
         </div>
         <div className="side-foot">
           <div className="side-foot-mark"><Icon name="dashboard" /></div>
-          <div><strong>SmartPower</strong><span>Household energy insights</span></div>
+          <div><strong>SmartPower</strong><span>{t("Household energy insights")}</span></div>
         </div>
       </aside>
 
       <main className="main" id="main-content" tabIndex={-1}>
         <header className="topbar">
           <button className="menu-toggle" onClick={() => setMenuOpen(!menuOpen)}
-            aria-label={menuOpen ? "Close menu" : "Open menu"}>
+            aria-label={t(menuOpen ? "Close menu" : "Open menu")}>
             <Icon name={menuOpen ? "close" : "menu"} />
           </button>
           <div className="topbar-context">
-            <span className="topbar-section">SMARTPOWER <span>/</span> {currentPage.label.toUpperCase()}</span>
+            <span className="topbar-section">SMARTPOWER <span>/</span> {t(currentPage.label).toUpperCase()}</span>
             <span className="topbar-date"><Icon name="calendar" />{today}</span>
           </div>
-          <div className="topbar-status"><span /> Signed in</div>
+          <div className="topbar-status"><span /> {t("Signed in")}</div>
           <div className="topbar-identity">
             <span title={session.user.email}>{session.user.email}</span>
-            <button className="btn small" type="button" onClick={onSignOut}>Sign out</button>
+            <LanguageSwitch />
+            <button className="btn small" type="button" onClick={onSignOut}>{t("Sign out")}</button>
           </div>
         </header>
         <div className="content">
           {authError && <div className="notice error" role="alert">{authError}</div>}
-          <Suspense fallback={<div className="loading" role="status">Loading view…</div>}>
+          <Suspense fallback={<div className="loading" role="status">{t("Loading view…")}</div>}>
             <Current go={navigate} key={page} />
           </Suspense>
         </div>
         <footer className="app-footer">
-          <span>SmartPower <span className="footer-dot">·</span> Household energy management</span>
-          <span>Estimates are for guidance and may vary from actual usage.</span>
+          <span>SmartPower <span className="footer-dot">·</span> {t("Household energy management")}</span>
+          <span>{t("Estimates are for guidance and may vary from actual usage.")}</span>
         </footer>
       </main>
     </div>

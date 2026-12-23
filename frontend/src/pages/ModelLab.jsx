@@ -1,10 +1,12 @@
 import { Bar, BarChart, CartesianGrid, Cell, Legend, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts";
 import { Badge, Card, ErrorBox, Loading, Notice, PageHeader, fmt, useFetch } from "../ui.jsx";
+import { useLanguage } from "../i18n.jsx";
 import { NeedData } from "./Prediction.jsx";
 
 export default function ModelLab() {
+  const { t } = useLanguage();
   const { data, error, loading } = useFetch("/models");
-  const head = <PageHeader title="Model lab" subtitle="Permitted algorithms compared fairly on your own history" />;
+  const head = <PageHeader title={t("Model lab")} subtitle={t("Permitted algorithms compared fairly on your own history")} />;
   if (loading) return <Loading />;
   if (error) return <ErrorBox message={error} />;
   if (data.status !== "ok") return <>{head}<NeedData result={data} /></>;
@@ -14,11 +16,15 @@ export default function ModelLab() {
     <>
       {head}
       <Notice tone="info">
-        Every model sees the same features ({data.features.join(", ")}) and the same split: {data.split}.
-        Trained on {f.n_train} days, tested on the newest {f.n_test} days.
+        {t("Every model sees the same features ({{features}}) and the same split: {{split}}. Trained on {{train}} days, tested on the newest {{test}} days.", {
+          features: data.features.map((feature) => t(feature)).join(", "),
+          split: t(data.split),
+          train: f.n_train,
+          test: f.n_test,
+        })}
       </Notice>
       <div className="grid g2">
-        <Card title="Next-day demand: error on unseen days (lower is better)">
+        <Card title={t("Next-day demand: error on unseen days (lower is better)")}>
           <ResponsiveContainer width="100%" height={280}>
             <BarChart data={f.rows} margin={{ bottom: 40 }}>
               <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
@@ -30,28 +36,28 @@ export default function ModelLab() {
             </BarChart>
           </ResponsiveContainer>
         </Card>
-        <Card title="Forecasting results">
-          <table><thead><tr><th>Model</th><th className="num">MAE</th><th className="num">RMSE</th><th /></tr></thead>
+        <Card title={t("Forecasting results")}>
+          <table><thead><tr><th>{t("Model")}</th><th className="num">MAE</th><th className="num">RMSE</th><th /></tr></thead>
             <tbody>{f.rows.map((r) => (
               <tr key={r.model}><td><b>{r.model}</b></td><td className="num">{fmt(r.mae)}</td><td className="num">{fmt(r.rmse)}</td>
-                <td>{r.best && <Badge tone="green">Best MAE</Badge>}{r.baseline && <Badge tone="gray">Baseline</Badge>}</td></tr>))}</tbody></table>
-          <p className="muted">SmartPower uses Linear Regression for its forecast: it is competitive here, trains instantly and its coefficients can be explained to a household. A neural network needs far more history than a single household produces.</p>
+                <td>{r.best && <Badge tone="green">{t("Best MAE")}</Badge>}{r.baseline && <Badge tone="gray">{t("Baseline")}</Badge>}</td></tr>))}</tbody></table>
+          <p className="muted">{t("SmartPower uses Linear Regression for its forecast: it is competitive here, trains instantly and its coefficients can be explained to a household. A neural network needs far more history than a single household produces.")}</p>
         </Card>
       </div>
       {c ? (
         <div className="grid g2">
-          <Card title="Low / Normal / High classifiers">
-            <table><thead><tr><th>Model</th><th className="num">Accuracy</th><th className="num">Macro F1</th><th /></tr></thead>
+          <Card title={t("Low / Normal / High classifiers")}>
+            <table><thead><tr><th>{t("Model")}</th><th className="num">{t("Accuracy")}</th><th className="num">{t("Macro F1")}</th><th /></tr></thead>
               <tbody>{c.rows.map((r) => (
-                <tr key={r.model}><td><b>{r.model}</b></td><td className="num">{fmt(r.accuracy * 100, 1)}%</td><td className="num">{fmt(r.macro_f1)}</td><td>{r.best && <Badge tone="green">Best</Badge>}</td></tr>))}</tbody></table>
-            <p className="muted">Categories come from simple kWh thresholds (mean ± 1 standard deviation of the training period), so a tree that can cut on kWh recovers them almost exactly. Distance- and linear-based models do worse because the boundaries are sharp.</p>
+                <tr key={r.model}><td><b>{t(r.model)}</b></td><td className="num">{fmt(r.accuracy * 100, 1)}%</td><td className="num">{fmt(r.macro_f1)}</td><td>{r.best && <Badge tone="green">{t("Best")}</Badge>}</td></tr>))}</tbody></table>
+            <p className="muted">{t("Categories come from simple kWh thresholds (mean ± 1 standard deviation of the training period), so a tree that can cut on kWh recovers them almost exactly. Distance- and linear-based models do worse because the boundaries are sharp.")}</p>
           </Card>
-          <Card title="Rules learned by the Decision Tree">
+          <Card title={t("Rules learned by the Decision Tree")}>
             <pre className="rules">{data.tree_rules}</pre>
-            <p className="muted">Low below {fmt(data.thresholds.low)} kWh · High above {fmt(data.thresholds.high)} kWh.</p>
+            <p className="muted">{t("Low below {{low}} kWh · High above {{high}} kWh.", { low: fmt(data.thresholds.low), high: fmt(data.thresholds.high) })}</p>
           </Card>
         </div>
-      ) : <Notice tone="warn">{data.classification_note}</Notice>}
+      ) : <Notice tone="warn">{t(data.classification_note)}</Notice>}
     </>
   );
 }

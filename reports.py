@@ -55,8 +55,8 @@ def print_comparisons(readings, stats):
         current, before = months.iloc[-1], months.iloc[-2]
         change = (current - before) / before * 100 if before > 0 else 0
         print(f"    Latest month vs previous month : {current:.2f} vs {before:.2f} kWh/day ({change:+.1f}%)")
-    weekend = readings[readings["date"].dt.dayofweek >= 5]["kwh"]
-    weekday = readings[readings["date"].dt.dayofweek < 5]["kwh"]
+    weekend = readings[readings["date"].dt.day_of_week >= 5]["kwh"]
+    weekday = readings[readings["date"].dt.day_of_week < 5]["kwh"]
     if len(weekend) and len(weekday):
         print(f"    Weekdays vs weekends           : {weekday.mean():.2f} vs {weekend.mean():.2f} kWh/day")
     above = int((readings["kwh"] > stats["average"]).sum())
@@ -91,7 +91,7 @@ def save_charts(readings, table):
         fig.savefig(path, dpi=120)
         plt.close(fig)
         saved.append(path)
-        weekday = ordered.assign(d=ordered["date"].dt.dayofweek).groupby("d")["kwh"].mean()
+        weekday = ordered.assign(d=ordered["date"].dt.day_of_week).groupby("d")["kwh"].mean()
         fig, ax = plt.subplots(figsize=(7, 4))
         ax.bar([["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][i] for i in weekday.index], weekday.values)
         ax.set(title="Average consumption by day of week", ylabel="kWh")

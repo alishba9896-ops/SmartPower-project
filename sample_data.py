@@ -50,7 +50,7 @@ def example_readings(days=120, end=None, seed=7):
     dates = pd.date_range(end=pd.Timestamp(end), periods=days)
     base = 21.0
     seasonal = 2.5 * np.sin(np.arange(days) / 30.0)
-    weekend = np.where(dates.dayofweek >= 5, 2.2, 0.0)
+    weekend = np.where(dates.day_of_week >= 5, 2.2, 0.0)
     trend = np.linspace(0, 1.5, days)
     noise = rng.normal(0, 1.1, days)
     kwh = base + seasonal + weekend + trend + noise

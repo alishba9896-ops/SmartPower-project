@@ -1,8 +1,10 @@
 import { useEffect, useState } from "react";
 import { api } from "../api.js";
 import { Card, ErrorBox, Loading, Notice, PageHeader, useFetch } from "../ui.jsx";
+import { useLanguage } from "../i18n.jsx";
 
 export default function Settings() {
+  const { t } = useLanguage();
   const { data, error, loading, reload } = useFetch("/settings");
   const [budget, setBudget] = useState("");
   const [message, setMessage] = useState(null);
@@ -13,8 +15,8 @@ export default function Settings() {
 
   const saveBudget = async (e) => {
     e.preventDefault();
-    try { await api.put("/settings", { budget_kwh: budget }); setMessage({ tone: "ok", text: "Monthly budget saved." }); reload(); }
-    catch (err) { setMessage({ tone: "error", text: err.message }); }
+    try { await api.put("/settings", { budget_kwh: budget }); setMessage({ tone: "ok", text: t("Monthly budget saved.") }); reload(); }
+    catch (err) { setMessage({ tone: "error", text: t(err.message) }); }
   };
   const exportAll = async () => {
     try {
@@ -23,38 +25,38 @@ export default function Settings() {
       const link = document.createElement("a");
       link.href = url; link.download = "smartpower-my-data.json"; link.click(); link.remove();
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch (err) { setMessage({ tone: "error", text: err.message }); }
+    } catch (err) { setMessage({ tone: "error", text: t(err.message) }); }
   };
   const eraseAll = async () => {
-    try { await api.del("/data"); setConfirmText(""); setMessage({ tone: "ok", text: "All stored data was erased." }); reload(); }
-    catch (err) { setMessage({ tone: "error", text: err.message }); }
+    try { await api.del("/data"); setConfirmText(""); setMessage({ tone: "ok", text: t("All stored data was erased.") }); reload(); }
+    catch (err) { setMessage({ tone: "error", text: t(err.message) }); }
   };
 
   return (
     <>
-      <PageHeader title="Settings and privacy" subtitle="Your budget, your data, your control" />
+      <PageHeader title={t("Settings and privacy")} subtitle={t("Your budget, your data, your control")} />
       {message && <Notice tone={message.tone}>{message.text}</Notice>}
-      <Card title="Monthly electricity budget">
+      <Card title={t("Monthly electricity budget")}>
         <form className="row" onSubmit={saveBudget}>
-          <label>Budget (kWh per month)<input type="number" min="0" step="any" value={budget} onChange={(e) => setBudget(e.target.value)} required /></label>
-          <button className="btn primary" type="submit">Save budget</button>
+          <label>{t("Budget (kWh per month)")}<input type="number" min="0" step="any" value={budget} onChange={(e) => setBudget(e.target.value)} required /></label>
+          <button className="btn primary" type="submit">{t("Save budget")}</button>
         </form>
-        <p className="muted">The dashboard compares your month-to-date use with this budget and warns you when the projected total exceeds it.</p>
+        <p className="muted">{t("The dashboard compares your month-to-date use with this budget and warns you when the projected total exceeds it.")}</p>
       </Card>
       <div className="grid g2">
-        <Card title="Where your data lives">
+        <Card title={t("Where your data lives")}>
           <ul className="clean">
-            <li>Your household data is stored as CSV/JSON files on the SmartPower server, in a workspace isolated to your signed-in account.</li>
-            <li>Supabase handles account authentication. SmartPower's energy analysis runs in this application; it does not send household data to an AI service.</li>
-            <li>Only household totals are stored: no names, addresses or meter numbers.</li>
+            <li>{t("Your household data is stored in Supabase in a workspace isolated to your signed-in account.")}</li>
+            <li>{t("Supabase handles account authentication. SmartPower's energy analysis runs in this application; it does not send household data to an AI service.")}</li>
+            <li>{t("Only household totals are stored: no names, addresses or meter numbers.")}</li>
           </ul>
-          <button className="btn" onClick={exportAll}>Download all my data (JSON)</button>
+          <button className="btn" onClick={exportAll}>{t("Download all my data (JSON)")}</button>
         </Card>
-        <Card title="Erase everything">
-          <p>This permanently deletes appliances, readings, forecasts and settings. Download a copy first if you may need it.</p>
+        <Card title={t("Erase everything")}>
+          <p>{t("This permanently deletes appliances, readings, forecasts and settings. Download a copy first if you may need it.")}</p>
           <form className="row" onSubmit={(e) => { e.preventDefault(); eraseAll(); }}>
-            <label>Type ERASE to confirm<input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" /></label>
-            <button className="btn danger" type="submit" disabled={confirmText !== "ERASE"}>Erase all data</button>
+            <label>{t("Type ERASE to confirm")}<input value={confirmText} onChange={(e) => setConfirmText(e.target.value)} autoComplete="off" /></label>
+            <button className="btn danger" type="submit" disabled={confirmText !== "ERASE"}>{t("Erase all data")}</button>
           </form>
         </Card>
       </div>
